@@ -17,7 +17,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from .. import ledger
 from ..db import SessionDep
@@ -33,6 +33,7 @@ from .lineage_runs import (
     search_runs,
     summarize_run,
 )
+from .lineage_annotations import RecordAnnotation, annotation_for
 
 router = APIRouter(tags=["lineage"])
 
@@ -140,6 +141,9 @@ class LineageRead(BaseModel):
     dut: str | None = Field(
         default=None,
         description="CID of the attached DUT, or null for a structural node",
+    )
+    annotation: RecordAnnotation | None = Field(
+        default=None, description="Read-time display hint derived from the attached DUT"
     )
 
     @classmethod
@@ -500,7 +504,8 @@ def create_lineage_node(
     "/lineage/{root_cid}/", response_model=LineageGraphRead, response_model_exclude_unset=True
 )
 def get_lineage_graph(
-    root_cid: str, session: SessionDep, include_run: bool = False
+    root_cid: str, session: SessionDep, include_run: bool = False,
+    include_annotations: bool = False,
 ) -> LineageGraphRead:
     root = _require_root(session, root_cid)
     try:
@@ -518,6 +523,18 @@ def get_lineage_graph(
         nodes=_ordered_nodes(root_hex, rows),
         frontier=hex_cid_list(ledger.graph_frontier(rows)),
     )
+    if include_annotations:
+        attached = list({row.dut_cid for row in rows if row.dut_cid is not None})
+        duts = {}
+        for offset in range(0, len(attached), 500):
+            batch = session.exec(
+                select(DataUniqueTag).where(DataUniqueTag.cid.in_(attached[offset:offset + 500]))
+            ).all()
+            duts.update((row.cid, row) for row in batch)
+        by_cid = {row.cid.hex(): row for row in rows}
+        for node in graph.nodes:
+            if node.dut and (dut := duts.get(bytes.fromhex(node.dut))):
+                node.annotation = annotation_for(by_cid[node.cid], dut)
     if include_run:
         graph.run = summarize_run(root, rows, business_keys_by_dut(session, rows))
     return graph

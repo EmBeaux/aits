@@ -18,6 +18,8 @@ import {
   TraceDetails,
 } from './Evidence.jsx';
 import LineageBoard from './LineageBoard.jsx';
+import SwarmBoard from './SwarmBoard.jsx';
+import { isSwarm } from './swarm.js';
 import {
   callLabel,
   decisionLabel,
@@ -31,7 +33,7 @@ import {
   upstreamSteps,
 } from './ledger.js';
 
-const RunHeading = ({ run, desktop, view, setView, selectStep, startTrace }) => {
+const RunHeading = ({ run, desktop, swarm, view, setView, selectStep, startTrace }) => {
   const [chosen, setChosen] = useState('');
   const decision = run.decisions.find((entry) => entry.cid === chosen) || run.decisions.at(-1);
 
@@ -52,14 +54,15 @@ const RunHeading = ({ run, desktop, view, setView, selectStep, startTrace }) => 
             </div>
           </div>
         </div>
-        {desktop && (
+        {(desktop || swarm) && (
           <SegmentedControl
             size="xs"
             aria-label="Run view"
             value={view}
             onChange={setView}
             data={[
-              { label: 'Canvas', value: 'canvas' },
+              { label: swarm ? 'Swarm' : 'Canvas', value: 'canvas' },
+              ...(desktop && swarm ? [{ label: 'Dependencies', value: 'dependencies' }] : []),
               { label: 'Step list', value: 'steps' },
             ]}
           />
@@ -67,7 +70,7 @@ const RunHeading = ({ run, desktop, view, setView, selectStep, startTrace }) => 
       </header>
       <div className="run-summary">
         <div className="summary-content">
-          <div className="summary-label">Recorded decision</div>
+          <div className="summary-label">{swarm ? 'Recorded policy decision' : 'Recorded decision'}</div>
           {decision ? (
             <div className="decision-summary">
               {run.decisions.length > 1 ? (
@@ -272,7 +275,18 @@ const RunWorkspace = ({
     selection.step && (!selected || (selection.dut && selected.dut !== selection.dut)),
   );
   const dockOpen = Boolean(traceCid || selection.step);
-  const canvas = desktop && view === 'canvas';
+  const swarm = isSwarm(graph);
+  const runView = view === 'steps' || (!desktop && !swarm)
+    ? 'steps'
+    : swarm && desktop && view === 'dependencies' ? 'dependencies' : 'canvas';
+  const swarmCanvas = swarm && runView === 'canvas';
+  const canvas = !swarmCanvas && runView !== 'steps';
+  const revealSwarmDetails = (callback, ...args) => {
+    callback(...args);
+    if (desktop && window.matchMedia('(max-width: 1120px)').matches) {
+      requestAnimationFrame(() => document.getElementById('step-details')?.scrollIntoView({ block: 'start' }));
+    }
+  };
   const showingTrace = traceCid && !selection.step && !selection.dut;
   const label = invalid
     ? 'Record lookup'
@@ -289,7 +303,8 @@ const RunWorkspace = ({
       <RunHeading
         run={graph.run}
         desktop={desktop}
-        view={view}
+        swarm={swarm}
+        view={runView}
         setView={setView}
         selectStep={selectStep}
         startTrace={startTrace}
@@ -311,10 +326,22 @@ const RunWorkspace = ({
       )}
       <div
         className="board-stage"
-        data-layout={canvas ? 'canvas' : 'steps'}
+        data-layout={swarmCanvas ? 'swarm' : canvas ? 'canvas' : 'steps'}
         data-has-dock={dockOpen}
       >
-        {canvas ? (
+        {swarmCanvas ? (
+          <SwarmBoard
+            graph={graph}
+            nodes={nodes}
+            client={client}
+            selected={selection.step}
+            selectedDut={selection.dut}
+            select={(id) => revealSwarmDetails(selectStep, id)}
+            openDut={(id, stepId) => revealSwarmDetails(openDut, id, stepId)}
+            upstream={upstream}
+            startMs={startMs}
+          />
+        ) : canvas ? (
           <LineageBoard
             nodes={nodes}
             decisions={decisions}

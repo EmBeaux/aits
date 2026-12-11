@@ -19,7 +19,9 @@ The dashboard expects AITS at `http://127.0.0.1:8000`. To use another API origin
 
 Filter runs by **Run start**, including a local date and time range. Use **More filters** for workflow, issue or business key, and recorded decision. **Load more runs** pages through the matching history. **Latest activity first** sorts by the most recent event in each run.
 
-Select a run to see its recorded decision, branches, and joins. Drag the canvas to pan, scroll to zoom, or use **Fit graph** to return to the overview. Switch to **Step list** to scan the same run without panning. Narrow screens start in the step list.
+Frontera runs open in **Swarm**, with Muse, Hermes, and workers arranged by role and Claude, Codex, the decision advisor, and the owner shown as side input when their records exist. Choose a color-coded role to filter and page through its records or open an attached DUT. Feedback from separate co-architect and foreman-operations runs appears in a packet view only when a record names that packet; each entry links back to its source run and CID. Shadow advice labels identify model calls, rules, and historical replays. Recorded summaries, commands, and file paths provide readable work labels. On wider screens, **Dependencies** shows the original recorded lineage edges.
+
+Other runs open in the dependency canvas on wider screens. Drag it to pan, scroll to zoom, or use **Fit graph** to return to the overview. **Step list** is available for every run and opens by default on narrow screens for other runs.
 
 Use **Trace inputs** to highlight the steps behind a decision. Follow evidence links to the exact step in another run, or open an attached call to read its input, output, and recorded configuration. The inspector shows both the event time and when AITS first recorded it. **Open by CID** jumps directly to a run, step, or call. The URL preserves the selection so it can be reopened after connecting.
 

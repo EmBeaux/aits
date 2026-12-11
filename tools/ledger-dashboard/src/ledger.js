@@ -1,3 +1,5 @@
+import { isForemanOps, packetFor } from './swarm.js';
+
 export const isCid = (value) => /^[a-f0-9]{64}$/i.test(value ?? '');
 export const shortCid = (value) => `${value.slice(0, 8)}…${value.slice(-6)}`;
 
@@ -11,7 +13,7 @@ export const automaticConnection = Boolean(webhookBase);
 
 const paths = {
   runs: (query) => `/lineage/runs/?${query}`,
-  root: (id) => `/lineage/${id}/?include_run=true`,
+  root: (id) => `/lineage/${id}/?include_run=true&include_annotations=true`,
   node: (id) => `/lineage/nodes/${id}/`,
   traceback: (id) => `/lineage/nodes/${id}/traceback/`,
   dut: (id) => `/duts/${id}/`,
@@ -133,6 +135,9 @@ export const runSearch = (filters, now) => {
 export const runLabel = (run) => {
   if (run.workflow_name) return run.workflow_name;
   if (run.workflow_id) return `Workflow ${run.workflow_id}`;
+  if (isForemanOps(run)) return 'Frontera foreman operations';
+  const packet = packetFor(run);
+  if (packet) return `Frontera packet ${packet}`;
   if (run.root_step_id && !isCid(run.root_step_id)) return run.root_step_id;
   return `${run.actor_id || 'Ledger'} run`;
 };
@@ -168,14 +173,15 @@ const humanize = (value) => {
 
 export const stepInfo = (node, decision) => {
   if (!node.prev.length) return { title: 'Run started', kind: 'Run start', color: 'blue' };
-  const title = humanize(node.step_id) || humanize(node.transformation) || 'Recorded step';
+  const title = node.annotation?.summary || humanize(node.step_id) || humanize(node.transformation) || 'Recorded step';
   if (decision) return { title, kind: 'Decision', color: 'green' };
   if (node.dut) return { title, kind: callLabel(node), color: 'violet' };
   return { title, kind: 'Workflow step', color: 'gray' };
 };
 
 export const callLabel = (node) => {
-  if (node?.transformation?.startsWith('tool:')) return 'Tool call';
+  if (node?.annotation?.summary) return node.annotation.summary;
+  if (node?.transformation?.startsWith('tool:')) return humanize(node.transformation.slice(5));
   if (node?.transformation === 'chat_model_call') return 'Model call';
   return 'Recorded call';
 };
